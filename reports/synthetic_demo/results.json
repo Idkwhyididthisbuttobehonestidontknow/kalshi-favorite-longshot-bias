@@ -1,0 +1,84 @@
+{
+  "config": {
+    "oos_start": "2026-07-01",
+    "entry_hours_before_close": 24.0,
+    "closing_hours_before_close": 1.0,
+    "favorite_threshold": 0.8,
+    "max_price": 0.99,
+    "alpha": 0.05,
+    "min_oos_contracts": 1000,
+    "max_spread": 0.1,
+    "max_staleness_hours": 6.0,
+    "min_volume": 100,
+    "taker_fee_rate": 0.07,
+    "contracts_per_order": 100,
+    "n_bootstrap": 10000,
+    "seed": 7,
+    "kelly_fraction": 0.25,
+    "max_bet_fraction": 0.05,
+    "max_daily_exposure": 0.5
+  },
+  "filters": {
+    "raw": 18036,
+    "after_volume": 18019,
+    "after_quote_filters": 18019,
+    "in_sample": 13887,
+    "out_of_sample": 4132
+  },
+  "h1_oos": {
+    "n": 2350,
+    "events": 1171,
+    "mean_net_return": 0.006386764887231111,
+    "ci95": [
+      -0.004503377046354411,
+      0.01675674181566347
+    ],
+    "p_one_sided": 0.1164,
+    "mean_gross_return": 0.01160121521902153,
+    "mean_cost": 0.9269148936170213,
+    "mean_fee": 0.004512,
+    "hit_rate": 0.9370212765957446,
+    "mean_clv": -0.007459574468085113,
+    "clv_positive_share": 0.3527659574468085,
+    "verdict": "REJECTED: no significant net-of-fee edge"
+  },
+  "h1_is": {
+    "n": 8088,
+    "events": 3984,
+    "mean_net_return": 0.0015572727902932431,
+    "ci95": [
+      -0.004344398071723164,
+      0.007491227186753085
+    ],
+    "p_one_sided": 0.3042,
+    "mean_gross_return": 0.006683088703534409,
+    "mean_cost": 0.9274097428288823,
+    "mean_fee": 0.0044778808110781405,
+    "hit_rate": 0.9333580613254204,
+    "mean_clv": -0.010530415430267066,
+    "clv_positive_share": 0.3464391691394659,
+    "verdict": "REJECTED: no significant net-of-fee edge"
+  },
+  "calibration": {
+    "in_sample": {
+      "brier": 0.12430129437603514,
+      "reliability": 0.0006191135696486853,
+      "resolution": 0.12612101176907564,
+      "uncertainty": 0.24998729444832496
+    },
+    "out_of_sample": {
+      "brier": 0.125745922071636,
+      "reliability": 0.0008864229116257243,
+      "resolution": 0.12489443023159921,
+      "uncertainty": 0.2499997657177611
+    },
+    "recalibration": {
+      "a": -0.020436388626789658,
+      "b": 1.1664904145809942,
+      "oos_brier_market": 0.125745922071636,
+      "oos_brier_recal": 0.1252240051747994,
+      "oos_logloss_market": 0.39095544639371466,
+      "oos_logloss_recal": 0.38785567934189513
+    }
+  }
+}
