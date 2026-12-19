@@ -14,6 +14,39 @@ before close, and tests one pre-registered hypothesis.
 All parameters are frozen in [`kalshi_flb/config.py`](kalshi_flb/config.py). Changing them after
 seeing out-of-sample results invalidates the test.
 
+## Result: H1 rejected
+
+Data: 53,122 settled Kalshi binaries (Jan–Dec 2026), sampled at most 5 per series per month
+from a 1.58M-market index across 4,288 series. 30,355 had a two-sided quote at T−24h.
+Full report: [`reports/live/summary.md`](reports/live/summary.md).
+
+| Favorites ≥ $0.80, out-of-sample (Jul 1 – Dec 15 2026) | |
+|---|---|
+| Contracts (events) | 9,831 (8,686) |
+| Hit rate vs mean mid-price | 89.12% vs 89.42% |
+| **Mispricing at mid** | **−0.31 pp**: no favorite-longshot edge |
+| Half-spread paid by crossing to the ask | 1.64 pp |
+| Taker fee | 0.55 pp |
+| **Net return per $ risked** | **−2.80%** (95% CI −3.51% to −2.10%, p = 1.00) |
+| CLV vs T−1h mid | −4.09¢; 29% of entries beat the close |
+
+What the data says:
+
+1. **Kalshi mid-prices 24h out are close to perfectly calibrated.** The recalibration slope is
+   1.05 overall and 1.00 for Sports, and recalibrating doesn't improve out-of-sample Brier
+   score (0.1644 → 0.1646).
+2. **The small favorite edge seen in-sample (+0.93 pp at mid) didn't hold out-of-sample
+   (−0.31 pp).** Had I tuned on the first half of the year, I'd have "found" an edge.
+3. **Takers lose on both sides; the spread is the cost.** Favorites lose 2.8% per dollar.
+   Longshots priced ≤ 10¢ lose 7% per dollar at the mid but 27% at the ask, so
+   crossing the spread accounts for most of the longshot loss.
+4. **Quarter Kelly protected the bankroll.** With slope ≈ 1, the model found few edges, made
+   764 bets and lost 2.6%. Flat-staking every favorite lost 46%.
+
+Implication: if there is money in Kalshi's pricing, it goes to whoever **provides** liquidity,
+not whoever takes it. Testing that needs order-book depth and fill modelling, not hourly
+candles.
+
 ## Why this design
 
 | Choice | Reason |
@@ -65,13 +98,19 @@ are rate-limited, and `quotes` resumes where it stopped.
   the event. Using the actual close would leak the outcome for markets that close early when the
   event happens. Markets that already closed by entry time are skipped, as a trader would find them.
 - **Statistical power**: on synthetic data with a real planted bias (slope 1.15), about 2,350
-  out-of-sample favorites did not reach p < 0.05. A null result at small n means
-  "inconclusive", not "no bias".
+  out-of-sample favorites did not reach p < 0.05. The live test had 9,831, and its CI sits
+  entirely below zero.
+- **Sample composition**: Sports is about 70% of the sample because Kalshi lists thousands of
+  sports series. Results by category are in the report.
+- **Excluded tails**: 10,662 markets had no YES bid at T−24h. Their NO side would cost $1, so
+  they can't be favorite trades and have no mid-price.
 
 ## Roadmap
 
-1. Run H1 on live Kalshi data.
-2. Add an LLM forecaster, tested only on markets that opened after the model's training cutoff
+1. ~~Run H1 on live Kalshi data~~: rejected (see above).
+2. Maker-side test: does resting limit orders at the mid earn the spread after adverse
+   selection? Needs order-book snapshots, which means forward collection.
+3. Add an LLM forecaster, tested only on markets that opened after the model's training cutoff
    (anything earlier risks the model already knowing the outcome). H2: blending the LLM with
    market price lowers out-of-sample Brier score versus market price alone.
-3. Forward paper trading, with logged CLV.
+4. Forward paper trading, with logged CLV.

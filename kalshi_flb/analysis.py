@@ -77,7 +77,11 @@ def test_h1(fav: pd.DataFrame, cfg: StudyConfig, oos: bool = True) -> dict:
                                                cfg.n_bootstrap, cfg.seed)
     p_one_sided = float(np.mean(draws <= 0))
     clv = s["clv"].dropna()
+    side_mid = np.where(s["side"] == "YES", s["mid"], 1 - s["mid"])
     res = {
+        "mean_side_mid": float(side_mid.mean()),
+        "mispricing_at_mid_pp": float((s["win"].mean() - side_mid.mean()) * 100),
+        "half_spread_paid_pp": float((s["cost"].mean() - side_mid.mean()) * 100),
         "n": int(len(s)), "events": int(s["event_ticker"].nunique()),
         "mean_net_return": mean,
         "ci95": [float(np.quantile(draws, .025)), float(np.quantile(draws, .975))],

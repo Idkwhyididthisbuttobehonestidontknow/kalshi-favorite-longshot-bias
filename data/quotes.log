@@ -1,0 +1,27 @@
+sample 55,206 markets, 5,751 already done, 49,455 to fetch
+  2,000/49,455: 1,790 written, 210 no quote
+  4,000/49,455: 3,700 written, 300 no quote
+  6,000/49,455: 5,647 written, 353 no quote
+  8,000/49,455: 7,546 written, 454 no quote
+  10,000/49,455: 9,427 written, 573 no quote
+  12,000/49,455: 11,295 written, 705 no quote
+  14,000/49,455: 13,228 written, 772 no quote
+  16,000/49,455: 15,171 written, 829 no quote
+  18,000/49,455: 17,131 written, 869 no quote
+  20,000/49,455: 19,098 written, 902 no quote
+  22,000/49,455: 21,010 written, 990 no quote
+  24,000/49,455: 22,962 written, 1,038 no quote
+  26,000/49,455: 24,910 written, 1,090 no quote
+  28,000/49,455: 26,772 written, 1,228 no quote
+  30,000/49,455: 28,645 written, 1,355 no quote
+  32,000/49,455: 30,588 written, 1,412 no quote
+  34,000/49,455: 32,535 written, 1,465 no quote
+  36,000/49,455: 34,436 written, 1,564 no quote
+  38,000/49,455: 36,355 written, 1,645 no quote
+  40,000/49,455: 38,245 written, 1,755 no quote
+  42,000/49,455: 40,198 written, 1,802 no quote
+  44,000/49,455: 42,037 written, 1,963 no quote
+  46,000/49,455: 44,017 written, 1,983 no quote
+  48,000/49,455: 45,952 written, 2,048 no quote
+  49,455/49,455: 47,371 written, 2,084 no quote
+quotes done: 47,371 written, 2,084 skipped -> data/markets.csv

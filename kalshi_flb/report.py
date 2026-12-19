@@ -107,6 +107,8 @@ def _fmt_h1(h):
         f"| Contracts (events) | {h['n']:,} ({h['events']:,}) |",
         f"| Mean price paid / fee | {h['mean_cost']:.3f} / {h['mean_fee']*100:.2f}¢ |",
         f"| Hit rate | {h['hit_rate']:.2%} |",
+        f"| Mispricing at mid (hit rate − mid) | {h['mispricing_at_mid_pp']:+.2f} pp |",
+        f"| Half-spread paid by crossing | {h['half_spread_paid_pp']:.2f} pp |",
         f"| Mean return per $, gross | {h['mean_gross_return']:+.2%} |",
         f"| **Mean return per $, net** | **{h['mean_net_return']:+.2%}** |",
         f"| 95% CI (cluster bootstrap) | [{h['ci95'][0]:+.2%}, {h['ci95'][1]:+.2%}] |",
