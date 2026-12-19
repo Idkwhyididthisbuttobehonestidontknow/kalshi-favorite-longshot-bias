@@ -13,8 +13,8 @@ from . import stats
 
 def prepare(raw: pd.DataFrame, cfg: StudyConfig) -> tuple[pd.DataFrame, dict]:
     """Clean rows and keep only markets with a tradable two-sided quote at entry."""
-    df = raw.copy()
-    log = {"raw": len(df)}
+    df = raw.drop_duplicates("ticker").copy()
+    log = {"raw": len(raw), "unique": len(df)}
     df = df[df["result"].isin(["yes", "no"])]
     df["y"] = (df["result"] == "yes").astype(int)
     time_col = "anchor_time" if "anchor_time" in df else "close_time"
@@ -25,6 +25,7 @@ def prepare(raw: pd.DataFrame, cfg: StudyConfig) -> tuple[pd.DataFrame, dict]:
     df = df[df["volume"] >= cfg.min_volume]
     log["after_volume"] = len(df)
     b, a = df["entry_yes_bid"], df["entry_yes_ask"]
+    log["no_yes_bid"] = int((b <= 0).sum())
     two_sided = (b > 0) & (a < 1) & (a > b)
     df = df[two_sided & ((a - b) <= cfg.max_spread + 1e-9)
             & (df["entry_staleness_h"] <= cfg.max_staleness_hours)]

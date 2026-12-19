@@ -1,6 +1,7 @@
 """Minimal read-only client for Kalshi's public market-data API (no auth needed)."""
 from __future__ import annotations
 
+import threading
 import time
 from typing import Iterator
 
@@ -17,16 +18,29 @@ class KalshiClient:
         self.timeout = timeout
         self.max_retries = max_retries
         self._last = 0.0
-        self.session = requests.Session()
-        self.session.headers["Accept"] = "application/json"
+        self._lock = threading.Lock()
+        self._local = threading.local()
+
+    @property
+    def session(self) -> requests.Session:
+        # one Session per thread; the rate limiter below is shared across threads
+        if not hasattr(self._local, "session"):
+            self._local.session = requests.Session()
+            self._local.session.headers["Accept"] = "application/json"
+        return self._local.session
+
+    def _throttle(self):
+        with self._lock:
+            now = time.monotonic()
+            slot = max(now, self._last + self.min_interval)
+            self._last = slot
+        if slot > now:
+            time.sleep(slot - now)
 
     def get(self, path: str, params: dict | None = None) -> dict:
         url = f"{self.base_url}/{path.lstrip('/')}"
         for attempt in range(self.max_retries):
-            wait = self.min_interval - (time.monotonic() - self._last)
-            if wait > 0:
-                time.sleep(wait)
-            self._last = time.monotonic()
+            self._throttle()
             try:
                 r = self.session.get(url, params=params, timeout=self.timeout)
             except requests.RequestException:

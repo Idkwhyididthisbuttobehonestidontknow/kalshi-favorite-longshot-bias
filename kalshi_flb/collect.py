@@ -83,72 +83,114 @@ def load_series_meta(client: KalshiClient) -> dict:
     return out
 
 
+def _index_row(m: dict, source: str, sm: dict, lo: int, hi: int, entry_h: float,
+               min_volume: float) -> dict | None:
+    close = _ts(m.get("close_time"))
+    if close is None or close < lo or close >= hi:
+        return None
+    if m.get("market_type", "binary") != "binary" or m.get("result") not in ("yes", "no"):
+        return None
+    vol = _num(m.get("volume_fp")) or _num(m.get("volume")) or 0
+    if vol < min_volume:
+        return None
+    anchor = _ts(m.get("expected_expiration_time")) or close
+    anchor = min(anchor, _ts(m.get("latest_expiration_time")) or anchor)
+    entry = anchor - int(entry_h * 3600)
+    opened = _ts(m.get("open_time"))
+    if opened is None or opened > entry or close <= entry:
+        return None   # not open at entry, or already closed by then
+    return {
+        "ticker": m["ticker"], "event_ticker": m.get("event_ticker", ""),
+        "series_ticker": series_of(m.get("event_ticker", "")), "category": sm.get("category", ""),
+        "fee_multiplier": sm.get("fee_multiplier", 1), "source": source,
+        "title": (m.get("title") or "")[:200], "open_time": m.get("open_time"),
+        "close_time": m.get("close_time"),
+        "expected_expiration_time": m.get("expected_expiration_time"),
+        "anchor_time": datetime.fromtimestamp(anchor, timezone.utc).isoformat(),
+        "result": m["result"], "volume": vol}
+
+
+def _series_markets(client: KalshiClient, series: str, lo: int, hi: int):
+    """Yield (source, market) for one series from the live and historical endpoints."""
+    params = {"limit": 1000, "status": "settled", "series_ticker": series,
+              "min_close_ts": lo, "max_close_ts": hi}
+    for m in client.paginate("/markets", "markets", params):
+        yield "live", m
+    params = {"limit": 1000, "series_ticker": series}
+    while True:   # historical ignores close filters; returns roughly newest first
+        data = client.get("/historical/markets", params)
+        markets = data.get("markets", []) or []
+        newest = None
+        for m in markets:
+            c = _ts(m.get("close_time"))
+            if c is not None:
+                newest = c if newest is None else max(newest, c)
+            yield "historical", m
+        cursor = data.get("cursor")
+        if not cursor or not markets or (newest is not None and newest < lo - 14 * 86400):
+            return
+        params["cursor"] = cursor
+
+
 def build_index(out_path: str, start: str, end: str, entry_h: float = 24.0,
                 min_volume: float = 100, client: KalshiClient | None = None,
+                workers: int = 6, only_series: set[str] | None = None,
                 verbose: bool = True) -> int:
-    client = client or KalshiClient(min_interval=0.06)
+    """Walk every series (except hourly / 15-minute ones, which can never be open 24h ahead)."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    client = client or KalshiClient(min_interval=1 / 15)
     lo = _ts(start + "T00:00:00Z")
     hi = _ts(end + "T00:00:00Z")
-    meta = load_series_meta(client)
-    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
-    kept = seen = 0
-    with open(out_path, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=INDEX_FIELDS)
-        w.writeheader()
-        f.flush()
-        # live endpoint honours close-time filters; historical ignores them and returns
-        # roughly newest-settled first, so we walk it and stop 14 days past the window.
-        sources = [("live", "/markets", {"status": "settled", "min_close_ts": lo, "max_close_ts": hi}),
-                   ("historical", "/historical/markets", {})]
-        for source, path, extra in sources:
-            params = {"limit": 1000, "mve_filter": "exclude", **extra}
-            pages = 0
-            while True:
-                data = client.get(path, params)
-                markets = data.get("markets", []) or []
-                pages += 1
-                oldest = newest = None
-                for m in markets:
-                    seen += 1
-                    close = _ts(m.get("close_time"))
-                    if close is not None:
-                        oldest = close if oldest is None else min(oldest, close)
-                        newest = close if newest is None else max(newest, close)
-                    if close is None or close < lo or close >= hi:
-                        continue
-                    if m.get("market_type", "binary") != "binary" or m.get("result") not in ("yes", "no"):
-                        continue
-                    vol = _num(m.get("volume_fp")) or _num(m.get("volume")) or 0
-                    if vol < min_volume:
-                        continue
-                    anchor = _ts(m.get("expected_expiration_time")) or close
-                    anchor = min(anchor, _ts(m.get("latest_expiration_time")) or anchor)
-                    entry = anchor - int(entry_h * 3600)
-                    opened = _ts(m.get("open_time"))
-                    if opened is None or opened > entry or close <= entry:
-                        continue   # not open at entry, or already closed by then
-                    s = series_of(m.get("event_ticker", ""))
-                    sm = meta.get(s, {})
-                    w.writerow({
-                        "ticker": m["ticker"], "event_ticker": m.get("event_ticker", ""),
-                        "series_ticker": s, "category": sm.get("category", ""),
-                        "fee_multiplier": sm.get("fee_multiplier", 1), "source": source,
-                        "title": (m.get("title") or "")[:200], "open_time": m.get("open_time"),
-                        "close_time": m.get("close_time"),
-                        "expected_expiration_time": m.get("expected_expiration_time"),
-                        "anchor_time": datetime.fromtimestamp(anchor, timezone.utc).isoformat(),
-                        "result": m["result"], "volume": vol})
-                    kept += 1
-                cursor = data.get("cursor")
-                if verbose and pages % 25 == 0:
-                    day = datetime.fromtimestamp(oldest, timezone.utc).date() if oldest else "?"
-                    print(f"  [{source}] page {pages}, at {day}: seen {seen:,}, kept {kept:,}", flush=True)
-                if not cursor or not markets or (newest is not None and newest < lo - 14 * 86400):
-                    break
-                params["cursor"] = cursor
-            f.flush()
+    series = [s for s in client.get("/series", {}).get("series", [])
+              if s.get("frequency") not in ("hourly", "fifteen_min")
+              and not s["ticker"].startswith("KXMVE")]
+    if only_series is not None:
+        series = [s for s in series if s["ticker"] in only_series]
     if verbose:
-        print(f"index done: kept {kept:,} of {seen:,} markets -> {out_path}")
+        print(f"{len(series):,} series to scan", flush=True)
+    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+    lock = threading.Lock()
+    kept = seen = done_n = failed = 0
+
+    append = only_series is not None and os.path.exists(out_path)
+    with open(out_path, "a" if append else "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=INDEX_FIELDS)
+        if not append:
+            w.writeheader()
+
+        def work(s):
+            sm = {"category": s.get("category", ""), "fee_multiplier": s.get("fee_multiplier", 1)}
+            rows, n = [], 0
+            for source, m in _series_markets(client, s["ticker"], lo, hi):
+                n += 1
+                r = _index_row(m, source, sm, lo, hi, entry_h, min_volume)
+                if r:
+                    rows.append(r)
+            return rows, n
+
+        with ThreadPoolExecutor(workers) as ex:
+            futs = {ex.submit(work, s): s["ticker"] for s in series}
+            for fut in as_completed(futs):
+                try:
+                    rows, n = fut.result()
+                except Exception as e:     # keep going; report at the end
+                    failed += 1
+                    rows, n = [], 0
+                    if verbose:
+                        print(f"  ! {futs[fut]}: {e}", flush=True)
+                with lock:
+                    seen += n
+                    kept += len(rows)
+                    done_n += 1
+                    w.writerows(rows)
+                    if verbose and done_n % 500 == 0:
+                        f.flush()
+                        print(f"  {done_n:,}/{len(series):,} series: seen {seen:,}, kept {kept:,}",
+                              flush=True)
+    if verbose:
+        print(f"index done: kept {kept:,} of {seen:,} markets ({failed} series failed) -> {out_path}")
     return kept
 
 
@@ -173,53 +215,63 @@ def fetch_candles(client: KalshiClient, row: dict, start_ts: int, end_ts: int) -
     return client.get(path, params).get("candlesticks", []) or []
 
 
+def _quote_row(client: KalshiClient, row: dict, entry_h: float, closing_h: float) -> dict | None:
+    anchor = _ts(row["anchor_time"])
+    close = _ts(row["close_time"])
+    entry_t = anchor - int(entry_h * 3600)
+    closing_t = min(anchor, close) - int(closing_h * 3600)
+    try:
+        candles = fetch_candles(client, row, entry_t - 24 * 3600, min(anchor, close))
+    except requests.HTTPError:
+        return None
+    e = snapshot(candles, entry_t)
+    if e is None:
+        return None
+    c = snapshot(candles, closing_t)
+    return {**row,
+            "entry_ts": e["ts"], "entry_yes_bid": e["yes_bid"], "entry_yes_ask": e["yes_ask"],
+            "entry_last": e["last"], "entry_staleness_h": (entry_t - e["ts"]) / 3600,
+            "close_ts": c["ts"] if c else None,
+            "close_yes_bid": c["yes_bid"] if c else None,
+            "close_yes_ask": c["yes_ask"] if c else None,
+            "close_last": c["last"] if c else None}
+
+
 def collect_quotes(index_path: str, out_path: str, per_series_month: int = 15,
                    entry_h: float = 24.0, closing_h: float = 1.0, max_markets: int | None = None,
-                   client: KalshiClient | None = None, verbose: bool = True) -> int:
-    client = client or KalshiClient(min_interval=0.06)
-    sample = stratified_sample(pd.read_csv(index_path), per_series_month)
+                   client: KalshiClient | None = None, workers: int = 12,
+                   verbose: bool = True) -> int:
+    from concurrent.futures import ThreadPoolExecutor
+
+    client = client or KalshiClient(min_interval=1 / 15)
+    sample = stratified_sample(pd.read_csv(index_path, low_memory=False), per_series_month)
     if max_markets:
         sample = sample.sample(n=min(max_markets, len(sample)), random_state=7)
     done: set[str] = set()
     if os.path.exists(out_path):
         done = set(pd.read_csv(out_path, usecols=["ticker"])["ticker"])
     new_file = not os.path.exists(out_path)
-    todo = sample[~sample["ticker"].isin(done)]
+    todo = sample[~sample["ticker"].isin(done)].to_dict("records")
     if verbose:
-        print(f"sample {len(sample):,} markets, {len(done):,} already done, {len(todo):,} to fetch")
+        print(f"sample {len(sample):,} markets, {len(done):,} already done, {len(todo):,} to fetch",
+              flush=True)
     written = skipped = 0
-    with open(out_path, "a", newline="") as f:
+    with open(out_path, "a", newline="") as f, ThreadPoolExecutor(workers) as ex:
         w = csv.DictWriter(f, fieldnames=QUOTE_FIELDS, extrasaction="ignore")
         if new_file:
             w.writeheader()
-        for row in todo.to_dict("records"):
-            anchor = _ts(row["anchor_time"])
-            close = _ts(row["close_time"])
-            entry_t = anchor - int(entry_h * 3600)
-            closing_t = min(anchor, close) - int(closing_h * 3600)
-            try:
-                candles = fetch_candles(client, row, entry_t - 24 * 3600, min(anchor, close))
-            except requests.HTTPError:
-                skipped += 1
-                continue
-            e = snapshot(candles, entry_t)
-            c = snapshot(candles, closing_t)
-            if e is None:
-                skipped += 1
-                continue
-            row.update({
-                "entry_ts": e["ts"], "entry_yes_bid": e["yes_bid"], "entry_yes_ask": e["yes_ask"],
-                "entry_last": e["last"], "entry_staleness_h": (entry_t - e["ts"]) / 3600,
-                "close_ts": c["ts"] if c else None,
-                "close_yes_bid": c["yes_bid"] if c else None,
-                "close_yes_ask": c["yes_ask"] if c else None,
-                "close_last": c["last"] if c else None})
-            w.writerow(row)
-            written += 1
-            if verbose and (written + skipped) % 500 == 0:
-                print(f"  {written + skipped:,}/{len(todo):,}: {written:,} written, {skipped:,} no quote",
-                      flush=True)
-                f.flush()
+        # map() keeps order and bounds nothing, so submit in chunks to cap memory
+        for i in range(0, len(todo), 2000):
+            for out in ex.map(lambda r: _quote_row(client, r, entry_h, closing_h), todo[i:i + 2000]):
+                if out is None:
+                    skipped += 1
+                else:
+                    w.writerow(out)
+                    written += 1
+            f.flush()
+            if verbose:
+                print(f"  {written + skipped:,}/{len(todo):,}: {written:,} written, "
+                      f"{skipped:,} no quote", flush=True)
     if verbose:
         print(f"quotes done: {written:,} written, {skipped:,} skipped -> {out_path}")
     return written

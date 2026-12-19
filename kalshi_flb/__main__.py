@@ -16,6 +16,8 @@ def main(argv=None):
     i.add_argument("--end", required=True, help="max close date (exclusive), YYYY-MM-DD")
     i.add_argument("--out", default="data/index.csv")
     i.add_argument("--min-volume", type=float, default=DEFAULT.min_volume)
+    i.add_argument("--retry-from-log", default=None,
+                   help="re-scan only the series that failed in this log, appending to --out")
 
     q = sub.add_parser("quotes", help="stage 2: fetch T-24h / T-1h quotes for a stratified sample")
     q.add_argument("--index", default="data/index.csv")
@@ -37,8 +39,13 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.cmd == "index":
         from .collect import build_index
+        only = None
+        if args.retry_from_log:
+            import re
+            only = set(re.findall(r"^\s*! (\S+):", open(args.retry_from_log).read(), re.M))
+            print(f"retrying {len(only)} failed series")
         build_index(args.out, args.start, args.end, DEFAULT.entry_hours_before_close,
-                    args.min_volume)
+                    args.min_volume, workers=2 if only else 6, only_series=only)
     elif args.cmd == "quotes":
         from .collect import collect_quotes
         collect_quotes(args.index, args.out, args.per_series_month,

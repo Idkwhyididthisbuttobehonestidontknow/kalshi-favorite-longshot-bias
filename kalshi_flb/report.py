@@ -63,6 +63,8 @@ def plot_calibration(df, path, synthetic=False):
 
 
 def plot_return_by_price(rbp, path, title, synthetic=False):
+    if rbp is None or len(rbp) == 0:
+        return
     fig, axes = plt.subplots(1, 2, figsize=(10, 4.5), width_ratios=[1.2, 1])
     for ax, zoom in zip(axes, (False, True)):
         r = rbp[rbp["lo_edge"] >= 0.5] if zoom else rbp
@@ -192,10 +194,14 @@ def write_report(res: dict, out_dir: str, synthetic: bool = False) -> str:
         lines.append("")
     f = res["filters"]
     lines += ["## Data and filters", "",
-              f"Rows collected {f['raw']:,} → volume ≥ {cfg['min_volume']} {f['after_volume']:,} → "
+              f"Rows collected {f['raw']:,} ({f.get('unique', f['raw']):,} unique) → volume ≥ {cfg['min_volume']} {f['after_volume']:,} → "
               f"two-sided quote, spread ≤ {cfg['max_spread']*100:.0f}¢, quote ≤ "
               f"{cfg['max_staleness_hours']:.0f}h old {f['after_quote_filters']:,} "
               f"(in-sample {f['in_sample']:,}, out-of-sample {f['out_of_sample']:,}).",
+              "",
+              f"{f.get('no_yes_bid', 0):,} markets had no YES bid at entry. Those are near-certain "
+              "NOs whose NO side would cost $1, so they can't produce a favorite trade and have no "
+              "mid-price for calibration.",
               "",
               f"Fees: Kalshi taker schedule, {cfg['taker_fee_rate']} × series fee multiplier × C × P × (1−P), "
               f"rounded up per {cfg['contracts_per_order']}-contract order.", ""]
