@@ -17,7 +17,8 @@ def prepare(raw: pd.DataFrame, cfg: StudyConfig) -> tuple[pd.DataFrame, dict]:
     log = {"raw": len(df)}
     df = df[df["result"].isin(["yes", "no"])]
     df["y"] = (df["result"] == "yes").astype(int)
-    df["close_dt"] = pd.to_datetime(df["close_time"], utc=True, format="ISO8601")
+    time_col = "anchor_time" if "anchor_time" in df else "close_time"
+    df["close_dt"] = pd.to_datetime(df[time_col], utc=True, format="ISO8601")
     for c in ["entry_yes_bid", "entry_yes_ask", "close_yes_bid", "close_yes_ask", "volume",
               "entry_staleness_h"]:
         df[c] = pd.to_numeric(df[c], errors="coerce")
@@ -48,9 +49,13 @@ def both_sides(df: pd.DataFrame, cfg: StudyConfig) -> pd.DataFrame:
         part = part.copy()
         for c in ["ticker", "event_ticker", "series_ticker", "close_dt", "oos", "mid"]:
             part[c] = df[c].values
+        part["fee_mult"] = (pd.to_numeric(df["fee_multiplier"], errors="coerce").fillna(1).values
+                            if "fee_multiplier" in df else 1.0)
+        part["category"] = df["category"].values if "category" in df else ""
         out.append(part)
     t = pd.concat(out, ignore_index=True)
-    t["fee"] = taker_fee_per_contract(t["cost"], cfg.contracts_per_order, cfg.taker_fee_rate)
+    t["fee"] = taker_fee_per_contract(t["cost"], cfg.contracts_per_order,
+                                      cfg.taker_fee_rate * t["fee_mult"].to_numpy())
     t["all_in"] = t["cost"] + t["fee"]
     t["ret_gross"] = t["win"] / t["cost"] - 1
     t["ret_net"] = t["win"] / t["all_in"] - 1
@@ -178,8 +183,8 @@ def kelly_backtest(df: pd.DataFrame, trades: pd.DataFrame, rc: stats.LogitRecali
     return out
 
 
-def by_series(fav: pd.DataFrame, top: int = 12) -> pd.DataFrame:
-    g = fav.groupby("series_ticker").agg(n=("ret_net", "size"), mean_net=("ret_net", "mean"),
+def by_group(fav: pd.DataFrame, col: str = "series_ticker", top: int = 12) -> pd.DataFrame:
+    g = fav.groupby(col).agg(n=("ret_net", "size"), mean_net=("ret_net", "mean"),
                                          hit=("win", "mean"), mean_cost=("cost", "mean"))
     return g.sort_values("n", ascending=False).head(top)
 
@@ -197,5 +202,6 @@ def run_all(raw: pd.DataFrame, cfg: StudyConfig) -> dict:
         "ret_by_price_oos": return_by_price(trades, cfg, oos=True),
         "ret_by_price_is": return_by_price(trades, cfg, oos=False),
         "kelly": kelly_backtest(df, trades, rc, cfg) if rc is not None else {},
-        "by_series_oos": by_series(fav[fav["oos"]]),
+        "by_series_oos": by_group(fav[fav["oos"]], "series_ticker"),
+        "by_category_oos": by_group(fav[fav["oos"]], "category", top=20),
     }

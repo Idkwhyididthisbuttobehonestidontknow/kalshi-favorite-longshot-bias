@@ -19,7 +19,7 @@ seeing out-of-sample results invalidates the test.
 | Choice | Reason |
 |---|---|
 | Taker prices (YES at ask, NO at 1 − bid), not mid | Mid-price backtests overstate returns by half the spread |
-| Kalshi fee `ceil(0.07·C·P·(1−P))` per 100-contract order | The fee is the main reason a gross edge disappears |
+| Kalshi fee `ceil(0.07·m·C·P·(1−P))` per 100-contract order, with each series' own multiplier `m` | The fee is the main reason a gross edge disappears |
 | Bootstrap resamples whole **events** | Brackets within an event (e.g. temperature ranges) are mutually exclusive; treating them as independent understates error |
 | Time-based in-sample / out-of-sample split | The recalibration and Kelly sizing are fit on the past and judged only on the future |
 | CLV versus the T−1h mid | A lower-variance check: did we buy cheaper than where the market closed? |
@@ -44,12 +44,16 @@ pip install -r requirements.txt
 python -m pytest -q                                   # unit tests + planted-bias recovery test
 python -m kalshi_flb synth --out data/synthetic.csv   # synthetic markets with a known bias
 python -m kalshi_flb analyze --data data/synthetic.csv --out reports/synthetic_demo --synthetic
-python -m kalshi_flb collect --start 2025-01-01 --end 2026-12-15 --out data/markets.csv
+python -m kalshi_flb index  --start 2026-01-01 --end 2026-12-16 --out data/index.csv
+python -m kalshi_flb quotes --index data/index.csv --out data/markets.csv --per-series-month 15
 python -m kalshi_flb analyze --data data/markets.csv --out reports/live
 ```
 
-`collect` uses Kalshi's public market-data API (no key needed), is rate-limited, and resumes
-where it stopped. Expect about one request per market.
+`index` streams settled markets from Kalshi's public API (live `/markets` plus
+`/historical/markets`; no key needed) and keeps binaries that were open and had volume ≥ 100
+24h before expiry. `quotes` takes a stratified sample (at most N markets per series per month,
+so high-frequency series don't dominate) and makes one candlestick request per market. Both
+are rate-limited, and `quotes` resumes where it stopped.
 
 ## Known limitations
 
@@ -57,10 +61,9 @@ where it stopped. Expect about one request per market.
   overlap two days, so daily exposure is capped at 50%.
 - **Liquidity**: the backtest assumes you fill 100 contracts at the top-of-book quote from an
   hourly candle. Book depth isn't modelled.
-- **Fee rates vary by series**: a few series use different fee rates or charge makers too.
-  Those aren't adjusted for.
-- **`close_time` isn't the event time**: some markets close early or settle after the
-  information is public.
+- **Timing anchor**: entry is 24h before Kalshi's `expected_expiration_time`, which is set before
+  the event. Using the actual close would leak the outcome for markets that close early when the
+  event happens. Markets that already closed by entry time are skipped, as a trader would find them.
 - **Statistical power**: on synthetic data with a real planted bias (slope 1.15), about 2,350
   out-of-sample favorites did not reach p < 0.05. A null result at small n means
   "inconclusive", not "no bias".

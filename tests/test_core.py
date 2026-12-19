@@ -22,6 +22,7 @@ def test_fee_matches_kalshi_formula():
 def test_price_parsing_accepts_cents_and_dollars():
     assert _price({"close": 57}, "close") == pytest.approx(0.57)
     assert _price({"close_dollars": "0.5700"}, "close") == pytest.approx(0.57)
+    assert _price({"close": "0.0400"}, "close") == pytest.approx(0.04)   # historical endpoint
     assert _price({}, "close") is None
 
 

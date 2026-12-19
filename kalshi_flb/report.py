@@ -176,6 +176,13 @@ def write_report(res: dict, out_dir: str, synthetic: bool = False) -> str:
                 lines.append(f"| {name} | {r['bets']:,} | {r['final']:.3f} | "
                              f"{r['sharpe_ann']:.2f} | {r['max_drawdown']:.1%} |")
         lines.append("")
+    bc = res.get("by_category_oos")
+    if bc is not None and len(bc) and bc.index.astype(str).str.len().max() > 0:
+        lines += ["## Favorite trades by category (out-of-sample)", "",
+                  "| Category | n | Mean net return | Hit rate | Mean price |", "|---|---|---|---|---|"]
+        for s_, r in bc.iterrows():
+            lines.append(f"| {s_ or '—'} | {int(r['n'])} | {r['mean_net']:+.2%} | {r['hit']:.1%} | {r['mean_cost']:.3f} |")
+        lines.append("")
     bs = res["by_series_oos"]
     if len(bs):
         lines += ["## Favorite trades by series (out-of-sample, largest first)", "",
@@ -190,9 +197,8 @@ def write_report(res: dict, out_dir: str, synthetic: bool = False) -> str:
               f"{cfg['max_staleness_hours']:.0f}h old {f['after_quote_filters']:,} "
               f"(in-sample {f['in_sample']:,}, out-of-sample {f['out_of_sample']:,}).",
               "",
-              f"Fees: Kalshi general taker schedule, {cfg['taker_fee_rate']} × C × P × (1−P), "
-              f"rounded up per {cfg['contracts_per_order']}-contract order. Series with other "
-              "fee rates are not adjusted.", ""]
+              f"Fees: Kalshi taker schedule, {cfg['taker_fee_rate']} × series fee multiplier × C × P × (1−P), "
+              f"rounded up per {cfg['contracts_per_order']}-contract order.", ""]
     md = "\n".join(lines)
     with open(os.path.join(out_dir, "summary.md"), "w") as fh:
         fh.write(md)

@@ -1,7 +1,12 @@
-"""Download settled Kalshi markets and the quotes at T-24h and T-1h before close.
+"""Two-stage collection from Kalshi's public API.
 
-Output: one row per market with the entry (T-24h) and closing (T-1h) yes bid/ask,
-the settlement result, and metadata. Prices are in dollars (0-1).
+Stage 1 (index): stream settled binary markets (historical + recent), keep those that were
+  open and liquid 24h before their *scheduled* expiration, and write metadata to index.csv.
+Stage 2 (quotes): for a stratified sample (by series and month), fetch hourly candlesticks
+  and record the yes bid/ask at the entry time (T-24h) and the closing snapshot (T-1h).
+
+Timing anchor: `expected_expiration_time`, which Kalshi sets before the event. Anchoring on the
+actual `close_time` would leak the outcome for markets that close early when the event happens.
 """
 from __future__ import annotations
 
@@ -9,19 +14,18 @@ import csv
 import os
 from datetime import datetime, timezone
 
+import numpy as np
+import pandas as pd
 import requests
 
 from .client import KalshiClient
 
-# Multivariate combo/parlay markets: priced as bundles, not comparable to single binaries.
-DEFAULT_EXCLUDE_PREFIXES = ("KXMVE",)
-
-FIELDS = [
-    "ticker", "event_ticker", "series_ticker", "title", "open_time", "close_time",
-    "result", "volume",
+INDEX_FIELDS = ["ticker", "event_ticker", "series_ticker", "category", "fee_multiplier",
+                "source", "title", "open_time", "close_time", "expected_expiration_time",
+                "anchor_time", "result", "volume"]
+QUOTE_FIELDS = INDEX_FIELDS + [
     "entry_ts", "entry_yes_bid", "entry_yes_ask", "entry_last", "entry_staleness_h",
-    "close_ts", "close_yes_bid", "close_yes_ask", "close_last",
-]
+    "close_ts", "close_yes_bid", "close_yes_ask", "close_last"]
 
 
 def _ts(iso: str | None) -> int | None:
@@ -30,8 +34,13 @@ def _ts(iso: str | None) -> int | None:
     return int(datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp())
 
 
+def _num(v) -> float | None:
+    return None if v in (None, "") else float(v)
+
+
 def _price(d: dict | None, key: str) -> float | None:
-    """Read a price as dollars, accepting both the integer-cents field and the *_dollars string."""
+    """Price in dollars. Live endpoints send '<key>_dollars' strings, historical endpoints send
+    dollar strings under '<key>', and the legacy API sent integer cents under '<key>'."""
     if not d:
         return None
     v = d.get(f"{key}_dollars")
@@ -40,11 +49,12 @@ def _price(d: dict | None, key: str) -> float | None:
     v = d.get(key)
     if v in (None, ""):
         return None
+    if isinstance(v, str):
+        return float(v)
     return float(v) / 100.0
 
 
 def series_of(event_ticker: str) -> str:
-    """Kalshi event tickers are '<SERIES>-<suffix>'; good enough for the candlestick route."""
     return event_ticker.split("-")[0]
 
 
@@ -57,100 +67,159 @@ def snapshot(candles: list[dict], target_ts: int) -> dict | None:
             best = c
     if best is None:
         return None
-    price = best.get("price") or {}
-    return {
-        "ts": best["end_period_ts"],
-        "yes_bid": _price(best.get("yes_bid"), "close"),
-        "yes_ask": _price(best.get("yes_ask"), "close"),
-        "last": _price(price, "close"),
-    }
+    return {"ts": best["end_period_ts"],
+            "yes_bid": _price(best.get("yes_bid"), "close"),
+            "yes_ask": _price(best.get("yes_ask"), "close"),
+            "last": _price(best.get("price"), "close")}
 
 
-def fetch_candles(client: KalshiClient, series: str, ticker: str,
-                  start_ts: int, end_ts: int) -> list[dict]:
-    data = client.get(
-        f"/series/{series}/markets/{ticker}/candlesticks",
-        {"start_ts": start_ts, "end_ts": end_ts, "period_interval": 60},
-    )
-    return data.get("candlesticks", []) or []
+# ---------------------------------------------------------------- stage 1: index
+
+def load_series_meta(client: KalshiClient) -> dict:
+    out = {}
+    for s in client.get("/series", {}).get("series", []):
+        out[s["ticker"]] = {"category": s.get("category", ""),
+                            "fee_multiplier": s.get("fee_multiplier", 1)}
+    return out
 
 
-def iter_settled_markets(client: KalshiClient, min_close: datetime, max_close: datetime,
-                         series_ticker: str | None = None, max_markets: int | None = None):
-    params = {
-        "status": "settled",
-        "limit": 1000,
-        "min_close_ts": int(min_close.timestamp()),
-        "max_close_ts": int(max_close.timestamp()),
-    }
-    if series_ticker:
-        params["series_ticker"] = series_ticker
-    yield from client.paginate("/markets", "markets", params, max_items=max_markets)
-
-
-def collect(out_path: str, start: str, end: str, entry_h: float = 24.0, closing_h: float = 1.0,
-            min_volume: int = 100, series_ticker: str | None = None,
-            max_markets: int | None = None,
-            exclude_prefixes: tuple[str, ...] = DEFAULT_EXCLUDE_PREFIXES,
-            client: KalshiClient | None = None, verbose: bool = True) -> int:
-    client = client or KalshiClient()
-    min_close = datetime.fromisoformat(start).replace(tzinfo=timezone.utc)
-    max_close = datetime.fromisoformat(end).replace(tzinfo=timezone.utc)
-
-    done: set[str] = set()
-    if os.path.exists(out_path):   # resume: skip tickers already written
-        with open(out_path) as f:
-            done = {row["ticker"] for row in csv.DictReader(f)}
-    new_file = not os.path.exists(out_path)
+def build_index(out_path: str, start: str, end: str, entry_h: float = 24.0,
+                min_volume: float = 100, client: KalshiClient | None = None,
+                verbose: bool = True) -> int:
+    client = client or KalshiClient(min_interval=0.06)
+    lo = _ts(start + "T00:00:00Z")
+    hi = _ts(end + "T00:00:00Z")
+    meta = load_series_meta(client)
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+    kept = seen = 0
+    with open(out_path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=INDEX_FIELDS)
+        w.writeheader()
+        f.flush()
+        # live endpoint honours close-time filters; historical ignores them and returns
+        # roughly newest-settled first, so we walk it and stop 14 days past the window.
+        sources = [("live", "/markets", {"status": "settled", "min_close_ts": lo, "max_close_ts": hi}),
+                   ("historical", "/historical/markets", {})]
+        for source, path, extra in sources:
+            params = {"limit": 1000, "mve_filter": "exclude", **extra}
+            pages = 0
+            while True:
+                data = client.get(path, params)
+                markets = data.get("markets", []) or []
+                pages += 1
+                oldest = newest = None
+                for m in markets:
+                    seen += 1
+                    close = _ts(m.get("close_time"))
+                    if close is not None:
+                        oldest = close if oldest is None else min(oldest, close)
+                        newest = close if newest is None else max(newest, close)
+                    if close is None or close < lo or close >= hi:
+                        continue
+                    if m.get("market_type", "binary") != "binary" or m.get("result") not in ("yes", "no"):
+                        continue
+                    vol = _num(m.get("volume_fp")) or _num(m.get("volume")) or 0
+                    if vol < min_volume:
+                        continue
+                    anchor = _ts(m.get("expected_expiration_time")) or close
+                    anchor = min(anchor, _ts(m.get("latest_expiration_time")) or anchor)
+                    entry = anchor - int(entry_h * 3600)
+                    opened = _ts(m.get("open_time"))
+                    if opened is None or opened > entry or close <= entry:
+                        continue   # not open at entry, or already closed by then
+                    s = series_of(m.get("event_ticker", ""))
+                    sm = meta.get(s, {})
+                    w.writerow({
+                        "ticker": m["ticker"], "event_ticker": m.get("event_ticker", ""),
+                        "series_ticker": s, "category": sm.get("category", ""),
+                        "fee_multiplier": sm.get("fee_multiplier", 1), "source": source,
+                        "title": (m.get("title") or "")[:200], "open_time": m.get("open_time"),
+                        "close_time": m.get("close_time"),
+                        "expected_expiration_time": m.get("expected_expiration_time"),
+                        "anchor_time": datetime.fromtimestamp(anchor, timezone.utc).isoformat(),
+                        "result": m["result"], "volume": vol})
+                    kept += 1
+                cursor = data.get("cursor")
+                if verbose and pages % 25 == 0:
+                    day = datetime.fromtimestamp(oldest, timezone.utc).date() if oldest else "?"
+                    print(f"  [{source}] page {pages}, at {day}: seen {seen:,}, kept {kept:,}", flush=True)
+                if not cursor or not markets or (newest is not None and newest < lo - 14 * 86400):
+                    break
+                params["cursor"] = cursor
+            f.flush()
+    if verbose:
+        print(f"index done: kept {kept:,} of {seen:,} markets -> {out_path}")
+    return kept
 
+
+# ---------------------------------------------------------------- stage 2: quotes
+
+def stratified_sample(index: pd.DataFrame, per_series_month: int, seed: int = 7) -> pd.DataFrame:
+    """Cap markets per (series, month) so a few high-frequency series don't dominate."""
+    idx = index.copy()
+    idx["month"] = pd.to_datetime(idx["anchor_time"], utc=True, format="ISO8601").dt.strftime("%Y-%m")
+    rng = np.random.default_rng(seed)
+    idx["_r"] = rng.random(len(idx))
+    idx = idx.sort_values("_r").groupby(["series_ticker", "month"], sort=False).head(per_series_month)
+    return idx.drop(columns=["_r"]).sort_values("anchor_time").reset_index(drop=True)
+
+
+def fetch_candles(client: KalshiClient, row: dict, start_ts: int, end_ts: int) -> list[dict]:
+    params = {"start_ts": start_ts, "end_ts": end_ts, "period_interval": 60}
+    if row["source"] == "historical":
+        path = f"/historical/markets/{row['ticker']}/candlesticks"
+    else:
+        path = f"/series/{row['series_ticker']}/markets/{row['ticker']}/candlesticks"
+    return client.get(path, params).get("candlesticks", []) or []
+
+
+def collect_quotes(index_path: str, out_path: str, per_series_month: int = 15,
+                   entry_h: float = 24.0, closing_h: float = 1.0, max_markets: int | None = None,
+                   client: KalshiClient | None = None, verbose: bool = True) -> int:
+    client = client or KalshiClient(min_interval=0.06)
+    sample = stratified_sample(pd.read_csv(index_path), per_series_month)
+    if max_markets:
+        sample = sample.sample(n=min(max_markets, len(sample)), random_state=7)
+    done: set[str] = set()
+    if os.path.exists(out_path):
+        done = set(pd.read_csv(out_path, usecols=["ticker"])["ticker"])
+    new_file = not os.path.exists(out_path)
+    todo = sample[~sample["ticker"].isin(done)]
+    if verbose:
+        print(f"sample {len(sample):,} markets, {len(done):,} already done, {len(todo):,} to fetch")
     written = skipped = 0
     with open(out_path, "a", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
+        w = csv.DictWriter(f, fieldnames=QUOTE_FIELDS, extrasaction="ignore")
         if new_file:
             w.writeheader()
-        for m in iter_settled_markets(client, min_close, max_close, series_ticker, max_markets):
-            ticker = m.get("ticker", "")
-            if ticker in done or ticker.startswith(exclude_prefixes):
-                continue
-            if m.get("result") not in ("yes", "no"):
-                continue          # voided / scalar settlements
-            volume = m.get("volume") or 0
-            if volume < min_volume:
-                continue
-            close_ts = _ts(m.get("close_time"))
-            open_ts = _ts(m.get("open_time"))
-            entry_target = close_ts - int(entry_h * 3600)
-            if open_ts is not None and open_ts > entry_target:
-                continue          # market did not exist at T-24h
-            closing_target = close_ts - int(closing_h * 3600)
-            event = m.get("event_ticker", "")
+        for row in todo.to_dict("records"):
+            anchor = _ts(row["anchor_time"])
+            close = _ts(row["close_time"])
+            entry_t = anchor - int(entry_h * 3600)
+            closing_t = min(anchor, close) - int(closing_h * 3600)
             try:
-                candles = fetch_candles(client, series_of(event), ticker,
-                                        entry_target - 12 * 3600, close_ts)
+                candles = fetch_candles(client, row, entry_t - 24 * 3600, min(anchor, close))
             except requests.HTTPError:
                 skipped += 1
                 continue
-            e = snapshot(candles, entry_target)
-            c = snapshot(candles, closing_target)
+            e = snapshot(candles, entry_t)
+            c = snapshot(candles, closing_t)
             if e is None:
                 skipped += 1
                 continue
-            w.writerow({
-                "ticker": ticker, "event_ticker": event, "series_ticker": series_of(event),
-                "title": m.get("title", ""), "open_time": m.get("open_time"),
-                "close_time": m.get("close_time"), "result": m["result"], "volume": volume,
+            row.update({
                 "entry_ts": e["ts"], "entry_yes_bid": e["yes_bid"], "entry_yes_ask": e["yes_ask"],
-                "entry_last": e["last"], "entry_staleness_h": (entry_target - e["ts"]) / 3600,
+                "entry_last": e["last"], "entry_staleness_h": (entry_t - e["ts"]) / 3600,
                 "close_ts": c["ts"] if c else None,
                 "close_yes_bid": c["yes_bid"] if c else None,
                 "close_yes_ask": c["yes_ask"] if c else None,
-                "close_last": c["last"] if c else None,
-            })
+                "close_last": c["last"] if c else None})
+            w.writerow(row)
             written += 1
-            if verbose and written % 250 == 0:
-                print(f"  {written} markets written ({skipped} skipped)", flush=True)
+            if verbose and (written + skipped) % 500 == 0:
+                print(f"  {written + skipped:,}/{len(todo):,}: {written:,} written, {skipped:,} no quote",
+                      flush=True)
                 f.flush()
     if verbose:
-        print(f"done: {written} new markets written to {out_path} ({skipped} skipped)")
+        print(f"quotes done: {written:,} written, {skipped:,} skipped -> {out_path}")
     return written

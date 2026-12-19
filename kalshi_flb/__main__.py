@@ -11,13 +11,17 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="kalshi_flb")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    c = sub.add_parser("collect", help="download settled markets + T-24h/T-1h quotes")
-    c.add_argument("--start", required=True, help="min close date, YYYY-MM-DD")
-    c.add_argument("--end", required=True, help="max close date, YYYY-MM-DD")
-    c.add_argument("--out", default="data/markets.csv")
-    c.add_argument("--series", default=None, help="limit to one series ticker")
-    c.add_argument("--max-markets", type=int, default=None)
-    c.add_argument("--min-volume", type=int, default=DEFAULT.min_volume)
+    i = sub.add_parser("index", help="stage 1: index settled markets open 24h before expiry")
+    i.add_argument("--start", required=True, help="min close date, YYYY-MM-DD")
+    i.add_argument("--end", required=True, help="max close date (exclusive), YYYY-MM-DD")
+    i.add_argument("--out", default="data/index.csv")
+    i.add_argument("--min-volume", type=float, default=DEFAULT.min_volume)
+
+    q = sub.add_parser("quotes", help="stage 2: fetch T-24h / T-1h quotes for a stratified sample")
+    q.add_argument("--index", default="data/index.csv")
+    q.add_argument("--out", default="data/markets.csv")
+    q.add_argument("--per-series-month", type=int, default=15)
+    q.add_argument("--max-markets", type=int, default=None)
 
     s = sub.add_parser("synth", help="write synthetic markets with planted FLB")
     s.add_argument("--out", default="data/synthetic.csv")
@@ -31,11 +35,15 @@ def main(argv=None):
     a.add_argument("--synthetic", action="store_true", help="stamp charts as synthetic")
 
     args = ap.parse_args(argv)
-    if args.cmd == "collect":
-        from .collect import collect
-        collect(args.out, args.start, args.end, DEFAULT.entry_hours_before_close,
-                DEFAULT.closing_hours_before_close, args.min_volume, args.series,
-                args.max_markets)
+    if args.cmd == "index":
+        from .collect import build_index
+        build_index(args.out, args.start, args.end, DEFAULT.entry_hours_before_close,
+                    args.min_volume)
+    elif args.cmd == "quotes":
+        from .collect import collect_quotes
+        collect_quotes(args.index, args.out, args.per_series_month,
+                       DEFAULT.entry_hours_before_close, DEFAULT.closing_hours_before_close,
+                       args.max_markets)
     elif args.cmd == "synth":
         from .synth import make_synthetic
         make_synthetic(args.events, args.slope).to_csv(args.out, index=False)

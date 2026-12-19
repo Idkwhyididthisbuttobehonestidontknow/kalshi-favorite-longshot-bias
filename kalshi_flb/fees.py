@@ -8,7 +8,7 @@ maker fees.
 import numpy as np
 
 
-def taker_fee_per_contract(price, contracts: int = 100, rate: float = 0.07):
+def taker_fee_per_contract(price, contracts: int = 100, rate=0.07):
     """Fee in dollars per contract, with the per-order round-up spread over C contracts."""
     p = np.asarray(price, dtype=float)
     raw_cents = rate * contracts * p * (1.0 - p) * 100.0
