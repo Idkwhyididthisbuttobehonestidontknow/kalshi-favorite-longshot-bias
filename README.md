@@ -30,6 +30,8 @@ Full report: [`reports/live/summary.md`](reports/live/summary.md).
 | **Net return per $ risked** | **−2.80%** (95% CI −3.51% to −2.10%, p = 1.00) |
 | CLV vs T−1h mid | −4.09¢; 29% of entries beat the close |
 
+<img src="reports/live/linkedin_calibration.png" width="480" alt="Kalshi calibration: market price vs share resolved YES, out of sample">
+
 What the data says:
 
 1. **Kalshi mid-prices 24h out are close to perfectly calibrated.** The recalibration slope is
@@ -80,6 +82,7 @@ python -m kalshi_flb analyze --data data/synthetic.csv --out reports/synthetic_d
 python -m kalshi_flb index  --start 2026-01-01 --end 2026-12-16 --out data/index.csv
 python -m kalshi_flb quotes --index data/index.csv --out data/markets.csv --per-series-month 15
 python -m kalshi_flb analyze --data data/markets.csv --out reports/live
+python -m kalshi_flb.linkedin   # one-panel 4:5 chart for social posts
 ```
 
 `index` streams settled markets from Kalshi's public API (live `/markets` plus
