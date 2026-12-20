@@ -29,6 +29,6 @@ Also worth knowing: an early version of my parser read historical prices 100× t
 
 Next: test the liquidity-provider side (do resting orders at the mid earn the spread after adverse selection?), and an LLM forecaster evaluated only on markets that opened after its training cutoff.
 
-Code, tests, and the full report: [GitHub link]
+Code, tests, and the full report: https://github.com/Idkwhyididthisbuttobehonestidontknow/kalshi-favorite-longshot-bias
 
 #QuantitativeFinance #PredictionMarkets #MarketMicrostructure
