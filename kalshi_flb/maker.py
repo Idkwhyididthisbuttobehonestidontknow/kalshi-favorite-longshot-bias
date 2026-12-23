@@ -260,8 +260,10 @@ def plot_maker(orders: pd.DataFrame, res: dict, path: str, cfg: StudyConfig,
     ax.set_xlabel("Price of the resting order")
     ax.set_ylabel("P&L per filled contract (¢)")
     f, c = res["oos"]["floor"], res["oos"]["ceiling"]
-    ax.set_title("Resting orders at the touch, out of sample (Jul–Dec 2026)", loc="left")
-    ax.text(0, 1.0, f"Pooled: floor {f['mean_pnl_cents']:+.2f}¢ "
+    verdict_title = ("Resting orders lose even when every touch fills"
+                     if c["ci95_cents"][1] < 0 else "Resting orders at the touch")
+    ax.set_title(verdict_title, loc="left", pad=22, fontweight="bold")
+    ax.text(0, 1.015, f"Out of sample (Jul–Dec 2026). Pooled: floor {f['mean_pnl_cents']:+.2f}¢ "
             f"[{f['ci95_cents'][0]:+.2f}, {f['ci95_cents'][1]:+.2f}], "
             f"ceiling {c['mean_pnl_cents']:+.2f}¢ [{c['ci95_cents'][0]:+.2f}, {c['ci95_cents'][1]:+.2f}]. "
             f"95% CIs clustered by event.", transform=ax.transAxes, va="bottom",

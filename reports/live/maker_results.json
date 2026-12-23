@@ -1,0 +1,317 @@
+{
+  "coverage": {
+    "markets": 30355,
+    "with_trades_fetched": 30355,
+    "truncated": 1
+  },
+  "oos": {
+    "floor": {
+      "rule": "floor",
+      "orders": 43860,
+      "n_fills": 21138,
+      "n_events": 12785,
+      "fill_rate": 0.4819425444596443,
+      "mean_pnl_cents": -1.6266368625224716,
+      "ci95_cents": [
+        -1.969787273493548,
+        -1.2892137324611352
+      ],
+      "p_one_sided": 1.0,
+      "return_per_dollar": -0.03327343237796632,
+      "mean_price": 0.48886957138802156,
+      "win_rate": 0.4727504967357366,
+      "markout_close_cents": -1.4391819166524145,
+      "mean_fee_cents": 0.014729397293972941
+    },
+    "ceiling": {
+      "rule": "ceiling",
+      "orders": 43860,
+      "n_fills": 26308,
+      "n_events": 14729,
+      "fill_rate": 0.5998176014591883,
+      "mean_pnl_cents": -0.8043792762657745,
+      "ci95_cents": [
+        -1.0653695218445787,
+        -0.5473930041506312
+      ],
+      "p_one_sided": 1.0,
+      "return_per_dollar": -0.016611524160942432,
+      "mean_price": 0.48422966398053824,
+      "win_rate": 0.47631899042116466,
+      "markout_close_cents": -0.3817144973153121,
+      "mean_fee_cents": 0.013311920328417211
+    },
+    "verdict": "NO EDGE: loses even when every touch counts as a fill",
+    "by_price_floor": [
+      {
+        "bucket": "(-0.001, 0.1]",
+        "n": "2173",
+        "mean_pnl_cents": "-0.633",
+        "win_rate": "0.048",
+        "mean_price": "0.054"
+      },
+      {
+        "bucket": "(0.1, 0.2]",
+        "n": "1825",
+        "mean_pnl_cents": "-1.246",
+        "win_rate": "0.143",
+        "mean_price": "0.155"
+      },
+      {
+        "bucket": "(0.2, 0.35]",
+        "n": "3023",
+        "mean_pnl_cents": "-2.36",
+        "win_rate": "0.256",
+        "mean_price": "0.279"
+      },
+      {
+        "bucket": "(0.35, 0.5]",
+        "n": "4047",
+        "mean_pnl_cents": "-0.906",
+        "win_rate": "0.425",
+        "mean_price": "0.434"
+      },
+      {
+        "bucket": "(0.5, 0.65]",
+        "n": "3639",
+        "mean_pnl_cents": "-4.311",
+        "win_rate": "0.53",
+        "mean_price": "0.573"
+      },
+      {
+        "bucket": "(0.65, 0.8]",
+        "n": "3100",
+        "mean_pnl_cents": "0.475",
+        "win_rate": "0.735",
+        "mean_price": "0.73"
+      },
+      {
+        "bucket": "(0.8, 0.9]",
+        "n": "1837",
+        "mean_pnl_cents": "-2.631",
+        "win_rate": "0.83",
+        "mean_price": "0.856"
+      },
+      {
+        "bucket": "(0.9, 1.0]",
+        "n": "1494",
+        "mean_pnl_cents": "-0.594",
+        "win_rate": "0.938",
+        "mean_price": "0.944"
+      }
+    ],
+    "by_price_ceiling": [
+      {
+        "bucket": "(-0.001, 0.1]",
+        "n": "3511",
+        "mean_pnl_cents": "0.056",
+        "win_rate": "0.044",
+        "mean_price": "0.044"
+      },
+      {
+        "bucket": "(0.1, 0.2]",
+        "n": "2136",
+        "mean_pnl_cents": "-0.77",
+        "win_rate": "0.147",
+        "mean_price": "0.155"
+      },
+      {
+        "bucket": "(0.2, 0.35]",
+        "n": "3453",
+        "mean_pnl_cents": "-1.661",
+        "win_rate": "0.263",
+        "mean_price": "0.279"
+      },
+      {
+        "bucket": "(0.35, 0.5]",
+        "n": "4678",
+        "mean_pnl_cents": "-0.721",
+        "win_rate": "0.427",
+        "mean_price": "0.434"
+      },
+      {
+        "bucket": "(0.5, 0.65]",
+        "n": "4238",
+        "mean_pnl_cents": "-3.019",
+        "win_rate": "0.544",
+        "mean_price": "0.574"
+      },
+      {
+        "bucket": "(0.65, 0.8]",
+        "n": "3768",
+        "mean_pnl_cents": "1.408",
+        "win_rate": "0.745",
+        "mean_price": "0.731"
+      },
+      {
+        "bucket": "(0.8, 0.9]",
+        "n": "2284",
+        "mean_pnl_cents": "-1.822",
+        "win_rate": "0.838",
+        "mean_price": "0.856"
+      },
+      {
+        "bucket": "(0.9, 1.0]",
+        "n": "2240",
+        "mean_pnl_cents": "0.466",
+        "win_rate": "0.95",
+        "mean_price": "0.946"
+      }
+    ]
+  },
+  "in_sample": {
+    "floor": {
+      "rule": "floor",
+      "orders": 16850,
+      "n_fills": 11834,
+      "n_events": 5469,
+      "fill_rate": 0.7023145400593472,
+      "mean_pnl_cents": -0.9096636809193849,
+      "ci95_cents": [
+        -1.2518253459272581,
+        -0.5590359329033767
+      ],
+      "p_one_sided": 1.0,
+      "return_per_dollar": -0.01875301155496404,
+      "mean_price": 0.48507605205340537,
+      "win_rate": 0.4762548588811898,
+      "markout_close_cents": -0.7263205633130445,
+      "mean_fee_cents": 0.02754436369781984
+    },
+    "ceiling": {
+      "rule": "ceiling",
+      "orders": 16850,
+      "n_fills": 13916,
+      "n_events": 5831,
+      "fill_rate": 0.8258753709198813,
+      "mean_pnl_cents": -0.1786109514228225,
+      "ci95_cents": [
+        -0.4208872693433905,
+        0.05932660089253387
+      ],
+      "p_one_sided": 0.9299,
+      "return_per_dollar": -0.0037314004202263474,
+      "mean_price": 0.4786700201207243,
+      "win_rate": 0.47714860592124175,
+      "markout_close_cents": 0.26347772531307734,
+      "mean_fee_cents": 0.02646953147456166
+    },
+    "verdict": "UNDECIDED: the answer depends on queue position; needs order-book data",
+    "by_price_floor": [
+      {
+        "bucket": "(-0.001, 0.1]",
+        "n": "1445",
+        "mean_pnl_cents": "-1.908",
+        "win_rate": "0.031",
+        "mean_price": "0.05"
+      },
+      {
+        "bucket": "(0.1, 0.2]",
+        "n": "1118",
+        "mean_pnl_cents": "-1.908",
+        "win_rate": "0.135",
+        "mean_price": "0.154"
+      },
+      {
+        "bucket": "(0.2, 0.35]",
+        "n": "1741",
+        "mean_pnl_cents": "-0.269",
+        "win_rate": "0.276",
+        "mean_price": "0.279"
+      },
+      {
+        "bucket": "(0.35, 0.5]",
+        "n": "1883",
+        "mean_pnl_cents": "-1.02",
+        "win_rate": "0.423",
+        "mean_price": "0.433"
+      },
+      {
+        "bucket": "(0.5, 0.65]",
+        "n": "1785",
+        "mean_pnl_cents": "-1.062",
+        "win_rate": "0.568",
+        "mean_price": "0.578"
+      },
+      {
+        "bucket": "(0.65, 0.8]",
+        "n": "1826",
+        "mean_pnl_cents": "-1.087",
+        "win_rate": "0.717",
+        "mean_price": "0.727"
+      },
+      {
+        "bucket": "(0.8, 0.9]",
+        "n": "1019",
+        "mean_pnl_cents": "-0.788",
+        "win_rate": "0.848",
+        "mean_price": "0.856"
+      },
+      {
+        "bucket": "(0.9, 1.0]",
+        "n": "1017",
+        "mean_pnl_cents": "1.178",
+        "win_rate": "0.96",
+        "mean_price": "0.948"
+      }
+    ],
+    "by_price_ceiling": [
+      {
+        "bucket": "(-0.001, 0.1]",
+        "n": "2116",
+        "mean_pnl_cents": "-1.03",
+        "win_rate": "0.031",
+        "mean_price": "0.041"
+      },
+      {
+        "bucket": "(0.1, 0.2]",
+        "n": "1233",
+        "mean_pnl_cents": "-1.147",
+        "win_rate": "0.143",
+        "mean_price": "0.154"
+      },
+      {
+        "bucket": "(0.2, 0.35]",
+        "n": "1935",
+        "mean_pnl_cents": "0.114",
+        "win_rate": "0.28",
+        "mean_price": "0.278"
+      },
+      {
+        "bucket": "(0.35, 0.5]",
+        "n": "2047",
+        "mean_pnl_cents": "0.075",
+        "win_rate": "0.434",
+        "mean_price": "0.433"
+      },
+      {
+        "bucket": "(0.5, 0.65]",
+        "n": "1976",
+        "mean_pnl_cents": "-0.999",
+        "win_rate": "0.569",
+        "mean_price": "0.579"
+      },
+      {
+        "bucket": "(0.65, 0.8]",
+        "n": "2021",
+        "mean_pnl_cents": "0.002",
+        "win_rate": "0.728",
+        "mean_price": "0.728"
+      },
+      {
+        "bucket": "(0.8, 0.9]",
+        "n": "1200",
+        "mean_pnl_cents": "0.269",
+        "win_rate": "0.858",
+        "mean_price": "0.855"
+      },
+      {
+        "bucket": "(0.9, 1.0]",
+        "n": "1388",
+        "mean_pnl_cents": "1.717",
+        "win_rate": "0.968",
+        "mean_price": "0.95"
+      }
+    ]
+  }
+}

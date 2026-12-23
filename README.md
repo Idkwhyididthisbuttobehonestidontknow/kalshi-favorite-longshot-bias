@@ -108,12 +108,42 @@ are rate-limited, and `quotes` resumes where it stopped.
 - **Excluded tails**: 10,662 markets had no YES bid at T−24h. Their NO side would cost $1, so
   they can't be favorite trades and have no mid-price.
 
+## Result: H3 (maker side) also has no edge
+
+Pre-registered in [docs/H3_preregistration.md](docs/H3_preregistration.md) before any
+Jul–Dec trade data was fetched. At T−24h, rest a 1-contract buy at the YES bid and at the
+NO bid, held until T−1h. Kalshi has no historical order book, so fills come from public trade
+prints and are bracketed by two rules:
+
+- **Floor:** fill only if a trade prints *through* the order (pessimistic: drops the
+  touch-and-bounce fills that are the best ones).
+- **Ceiling:** fill on every touch (optimistic: assumes you were first in the queue).
+
+| Out of sample (Jul–Dec 2026), 21,930 markets | Floor | Ceiling |
+|---|---|---|
+| Fills (events) | 21,138 (12,785) | 26,308 (14,729) |
+| Fill rate | 48% | 60% |
+| **P&L per filled contract** | **−1.63¢** (CI −1.97 to −1.29) | **−0.80¢** (CI −1.07 to −0.55) |
+| Return per $ risked | −3.3% | −1.7% |
+| Markout, fill to T−1h mid | −1.44¢ | −0.38¢ |
+| Maker fee | 0.01¢ | 0.01¢ |
+
+**Verdict: no edge.** Even the optimistic ceiling is significantly negative, so better queue
+modelling can't rescue it: the order-book collection isn't worth starting. Fees are not the
+cause (most series charge makers nothing). The loss is adverse selection: the fills that
+happen are the ones the price is moving away from. In-sample (Jan–Jun) the ceiling was
+−0.18¢ (CI −0.42 to +0.06), so the edge got worse, not better, out of sample.
+
+![Maker P&L by price, out of sample](reports/live/maker_by_price_oos.png)
+
+Caveats: fills are at the T−24h quote, so orders aren't re-quoted as the market moves; one
+contract per order ignores size; 4,172 markets had no trades in the window (no fills, so they
+don't enter the P&L).
+
 ## Roadmap
 
 1. ~~Run H1 on live Kalshi data~~: rejected (see above).
-2. Maker-side test (H3): do resting orders at the touch earn the spread after adverse
-   selection? Pre-registered in [docs/H3_preregistration.md](docs/H3_preregistration.md):
-   fills bounded by a trade-through floor and a touch ceiling from public trade prints.
+2. ~~Maker-side test (H3)~~: no edge, even under the touch ceiling (see above).
 3. Add an LLM forecaster, tested only on markets that opened after the model's training cutoff
    (anything earlier risks the model already knowing the outcome). H2: blending the LLM with
    market price lowers out-of-sample Brier score versus market price alone.
