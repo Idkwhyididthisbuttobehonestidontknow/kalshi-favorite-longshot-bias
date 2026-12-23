@@ -25,6 +25,7 @@ class StudyConfig:
     # Fees (Kalshi general taker schedule; some series use other multipliers)
     taker_fee_rate: float = 0.07
     contracts_per_order: int = 100       # fee is rounded up per order, so order size matters
+    maker_fee_rate: float = 0.0175       # only on series whose fee_type charges makers
 
     # Inference
     n_bootstrap: int = 10_000

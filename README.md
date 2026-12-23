@@ -111,8 +111,9 @@ are rate-limited, and `quotes` resumes where it stopped.
 ## Roadmap
 
 1. ~~Run H1 on live Kalshi data~~: rejected (see above).
-2. Maker-side test: does resting limit orders at the mid earn the spread after adverse
-   selection? Needs order-book snapshots, which means forward collection.
+2. Maker-side test (H3): do resting orders at the touch earn the spread after adverse
+   selection? Pre-registered in [docs/H3_preregistration.md](docs/H3_preregistration.md):
+   fills bounded by a trade-through floor and a touch ceiling from public trade prints.
 3. Add an LLM forecaster, tested only on markets that opened after the model's training cutoff
    (anything earlier risks the model already knowing the outcome). H2: blending the LLM with
    market price lowers out-of-sample Brier score versus market price alone.

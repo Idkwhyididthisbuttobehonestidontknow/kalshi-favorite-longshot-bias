@@ -1,4 +1,4 @@
-"""CLI: python -m kalshi_flb {collect,synth,analyze} ..."""
+"""CLI: python -m kalshi_flb {index,quotes,synth,analyze,maker-fills,maker} ..."""
 import argparse
 import dataclasses
 
@@ -36,6 +36,16 @@ def main(argv=None):
     a.add_argument("--oos-start", default=None, help="override pre-registered OOS start")
     a.add_argument("--synthetic", action="store_true", help="stamp charts as synthetic")
 
+    mf = sub.add_parser("maker-fills", help="H3: fetch trades and infer resting-order fills")
+    mf.add_argument("--data", default="data/markets.csv")
+    mf.add_argument("--out", default="data/maker_fills.csv")
+    mf.add_argument("--oos-only", action="store_true")
+
+    mk = sub.add_parser("maker", help="H3: test resting orders at the touch (floor vs ceiling)")
+    mk.add_argument("--data", default="data/markets.csv")
+    mk.add_argument("--fills", default="data/maker_fills.csv")
+    mk.add_argument("--out", default="reports/live")
+
     args = ap.parse_args(argv)
     if args.cmd == "index":
         from .collect import build_index
@@ -55,6 +65,27 @@ def main(argv=None):
         from .synth import make_synthetic
         make_synthetic(args.events, args.slope).to_csv(args.out, index=False)
         print(f"wrote {args.out}")
+    elif args.cmd == "maker-fills":
+        from .analysis import prepare
+        from .maker import collect_fills
+        df, _ = prepare(pd.read_csv(args.data), DEFAULT)
+        if args.oos_only:
+            df = df[df["oos"]]
+        collect_fills(df, args.out)
+    elif args.cmd == "maker":
+        import json
+        from .maker import run
+        res, _ = run(args.data, args.fills, DEFAULT)
+        with open(f"{args.out}/maker_results.json", "w") as f:
+            json.dump(res, f, indent=2, default=str)
+        for k in ("oos", "in_sample"):
+            print(f"H3 ({k}): {res[k]['verdict']}")
+            for rule in ("floor", "ceiling"):
+                r = res[k][rule]
+                if r.get("n_fills"):
+                    print(f"  {rule:8s} fills={r['n_fills']:,} ({r['fill_rate']:.0%})  "
+                          f"mean {r['mean_pnl_cents']:+.2f}c  CI {r['ci95_cents'][0]:+.2f}..{r['ci95_cents'][1]:+.2f}  "
+                          f"p={r['p_one_sided']:.4f}")
     else:
         from .analysis import run_all
         from .report import write_report

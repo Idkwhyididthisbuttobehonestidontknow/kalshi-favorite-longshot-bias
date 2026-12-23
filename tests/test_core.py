@@ -91,3 +91,39 @@ def test_pipeline_detects_planted_bias_and_not_absent_bias():
     fair = run_all(make_synthetic(4000, slope=1.0, seed=3), cfg)
     assert abs(fair["calibration"]["recalibration"]["b"] - 1.0) < 0.1
     assert not fair["h1_oos"]["verdict"].startswith("SUPPORTED")
+
+
+def _tr(t, p, side):
+    return {"created_time": pd.Timestamp(t, unit="s", tz="UTC").isoformat(),
+            "yes_price_dollars": f"{p:.4f}", "taker_side": side}
+
+
+def test_maker_fill_rules_floor_vs_touch():
+    from kalshi_flb.maker import first_fills
+    bid, ask = 0.40, 0.45
+    trades = [
+        _tr(90, 0.30, "no"),    # before entry: ignored
+        _tr(110, 0.40, "no"),   # seller hits our bid exactly: touch fill only
+        _tr(120, 0.40, "yes"),  # buyer at 40c means the ask came down; not a hit on our bid
+        _tr(130, 0.39, "yes"),  # prints through our bid: certain fill
+        _tr(140, 0.45, "yes"),  # buyer lifts our ask: touch fill for the NO order
+    ]
+    f = first_fills(trades, bid, ask, after_ts=100)
+    assert f["yes_ceil_ts"] == 110 and f["yes_floor_ts"] == 130
+    assert f["no_ceil_ts"] == 140 and f["no_floor_ts"] is None
+
+
+def test_maker_verdict_logic():
+    from kalshi_flb.maker import verdict
+    pos = {"n_fills": 10, "p_one_sided": 0.01, "ci95_cents": [0.1, 1.0]}
+    neg = {"n_fills": 10, "p_one_sided": 1.0, "ci95_cents": [-2.0, -1.0]}
+    mid = {"n_fills": 10, "p_one_sided": 0.4, "ci95_cents": [-1.0, 1.0]}
+    assert verdict(pos, pos, 0.05).startswith("EDGE")
+    assert verdict(neg, neg, 0.05).startswith("NO EDGE")
+    assert verdict(neg, mid, 0.05).startswith("UNDECIDED")
+
+
+def test_maker_fee_only_where_series_charges_it():
+    from kalshi_flb.maker import maker_fee_per_contract
+    fee = maker_fee_per_contract([0.5, 0.5], ["quadratic", "quadratic_with_maker_fees"], [1, 1], 100, 0.0175)
+    assert fee[0] == 0 and fee[1] == pytest.approx(0.0044)   # ceil(43.75c)/100
