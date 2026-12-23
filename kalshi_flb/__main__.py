@@ -75,7 +75,10 @@ def main(argv=None):
     elif args.cmd == "maker":
         import json
         from .maker import run
-        res, _ = run(args.data, args.fills, DEFAULT)
+        from .maker import plot_maker
+        res, orders = run(args.data, args.fills, DEFAULT)
+        if res["oos"]["floor"].get("n_fills"):
+            plot_maker(orders, res, f"{args.out}/maker_by_price_oos.png", DEFAULT)
         with open(f"{args.out}/maker_results.json", "w") as f:
             json.dump(res, f, indent=2, default=str)
         for k in ("oos", "in_sample"):

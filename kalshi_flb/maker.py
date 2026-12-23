@@ -232,3 +232,41 @@ def run(markets_path: str, fills_path: str, cfg: StudyConfig) -> dict:
                      "by_price_floor": by_price(o, "floor").round(3).reset_index().astype(str).to_dict("records"),
                      "by_price_ceiling": by_price(o, "ceiling").round(3).reset_index().astype(str).to_dict("records")}
     return res, orders
+
+
+def plot_maker(orders: pd.DataFrame, res: dict, path: str, cfg: StudyConfig,
+               edges=(0, .1, .2, .35, .5, .65, .8, .9, 1.0)):
+    """Out-of-sample P&L per filled contract by price, floor vs ceiling, with event-clustered CIs."""
+    from .report import BLUE, ORANGE, TEXT2, plt
+    o = orders[orders["oos"]].copy()
+    o["bucket"] = pd.cut(o["price"], list(edges), include_lowest=True)
+    cats = o["bucket"].cat.categories
+    x = np.arange(len(cats))
+    fig, ax = plt.subplots(figsize=(8, 4.6))
+    for j, (rule, color, label) in enumerate([("floor", ORANGE, "Floor: trade-through fills only"),
+                                              ("ceiling", BLUE, "Ceiling: every touch fills")]):
+        means, lo, hi = [], [], []
+        for c in cats:
+            g = o[(o["bucket"] == c) & o[rule]]
+            if len(g) < 30:
+                means.append(np.nan); lo.append(np.nan); hi.append(np.nan); continue
+            m, d = stats.cluster_bootstrap_mean(g["pnl"], g["event_ticker"], 2000, cfg.seed)
+            a, b = np.percentile(d, [2.5, 97.5])
+            means.append(100 * m); lo.append(100 * (m - a)); hi.append(100 * (b - m))
+        ax.errorbar(x + (j - 0.5) * 0.18, means, yerr=[lo, hi], fmt="o", color=color,
+                    ms=6, capsize=3, lw=1.5, label=label)
+    ax.axhline(0, color=TEXT2, lw=1)
+    ax.set_xticks(x, [f"{int(100*c.left)}–{int(100*c.right)}¢" for c in cats])
+    ax.set_xlabel("Price of the resting order")
+    ax.set_ylabel("P&L per filled contract (¢)")
+    f, c = res["oos"]["floor"], res["oos"]["ceiling"]
+    ax.set_title("Resting orders at the touch, out of sample (Jul–Dec 2026)", loc="left")
+    ax.text(0, 1.0, f"Pooled: floor {f['mean_pnl_cents']:+.2f}¢ "
+            f"[{f['ci95_cents'][0]:+.2f}, {f['ci95_cents'][1]:+.2f}], "
+            f"ceiling {c['mean_pnl_cents']:+.2f}¢ [{c['ci95_cents'][0]:+.2f}, {c['ci95_cents'][1]:+.2f}]. "
+            f"95% CIs clustered by event.", transform=ax.transAxes, va="bottom",
+            color=TEXT2, fontsize=9)
+    ax.legend(loc="lower right")
+    fig.tight_layout()
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
