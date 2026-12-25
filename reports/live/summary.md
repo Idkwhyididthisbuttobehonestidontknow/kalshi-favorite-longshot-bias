@@ -49,10 +49,12 @@
 
 ![equity](equity_oos.png)
 
-| Strategy | Bets | Final bankroll | Ann. Sharpe | Max drawdown |
-|---|---|---|---|---|
-| 0.25× Kelly on recalibrated p | 764 | 0.974 | -3.45 | 3.0% |
-| Flat stake, favorites | 9,831 | 0.542 | -9.67 | 46.0% |
+| Strategy | Bets | Final bankroll | Ann. Sharpe | Rule versions tried | Max drawdown |
+|---|---|---|---|---|---|
+| 0.25× Kelly on recalibrated p | 764 | 0.974 | -3.45 | 1 | 3.0% |
+| Flat stake, favorites | 9,831 | 0.542 | -9.67 | 1 | 46.0% |
+
+Rule versions tried: every version of the rule run on out-of-sample data, from [docs/trial_ledger.md](../../docs/trial_ledger.md).
 
 ## Favorite trades by category (out-of-sample)
 

@@ -12,7 +12,8 @@ before close, and tests one pre-registered hypothesis.
 > favorite-longshot bias is rejected as a tradable edge on this venue.
 
 All parameters are frozen in [`kalshi_flb/config.py`](kalshi_flb/config.py). Changing them after
-seeing out-of-sample results invalidates the test.
+seeing out-of-sample results invalidates the test. Every rule tested and every out-of-sample run
+is listed in the [trial ledger](docs/trial_ledger.md): **2 rules tested, 1 version each, 0 winners**.
 
 ## Result: H1 rejected
 

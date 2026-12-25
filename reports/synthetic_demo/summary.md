@@ -47,10 +47,10 @@
 
 ![equity](equity_oos.png)
 
-| Strategy | Bets | Final bankroll | Ann. Sharpe | Max drawdown |
-|---|---|---|---|---|
-| 0.25× Kelly on recalibrated p | 1,975 | 1.594 | 2.45 | 12.1% |
-| Flat stake, favorites | 2,350 | 1.233 | 1.80 | 12.9% |
+| Strategy | Bets | Final bankroll | Ann. Sharpe | Rule versions tried | Max drawdown |
+|---|---|---|---|---|---|
+| 0.25× Kelly on recalibrated p | 1,975 | 1.594 | 2.45 | 1 | 12.1% |
+| Flat stake, favorites | 2,350 | 1.233 | 1.80 | 1 | 12.9% |
 
 ## Favorite trades by series (out-of-sample, largest first)
 

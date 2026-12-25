@@ -170,16 +170,17 @@ def write_report(res: dict, out_dir: str, synthetic: bool = False) -> str:
               "![oos](return_by_price_oos.png)", "", "![is](return_by_price_is.png)", ""]
     if res["kelly"]:
         lines += ["## Sizing (out-of-sample)", "", "![equity](equity_oos.png)", "",
-                  "| Strategy | Bets | Final bankroll | Ann. Sharpe | Max drawdown |",
-                  "|---|---|---|---|---|"]
+                  "| Strategy | Bets | Final bankroll | Ann. Sharpe | Rule versions tried | Max drawdown |",
+                  "|---|---|---|---|---|---|"]
         names = {"kelly": f"{cfg['kelly_fraction']:.2f}× Kelly on recalibrated p",
                  "flat_favorites": "Flat stake, favorites"}
         for key, name in names.items():
             r = res["kelly"].get(key)
             if r:
                 lines.append(f"| {name} | {r['bets']:,} | {r['final']:.3f} | "
-                             f"{r['sharpe_ann']:.2f} | {r['max_drawdown']:.1%} |")
-        lines.append("")
+                             f"{r['sharpe_ann']:.2f} | 1 | {r['max_drawdown']:.1%} |")
+        lines += ["", "Rule versions tried: every version of the rule run on out-of-sample data, "
+                  "from [docs/trial_ledger.md](../../docs/trial_ledger.md).", ""]
     bc = res.get("by_category_oos")
     if bc is not None and len(bc) and bc.index.astype(str).str.len().max() > 0:
         lines += ["## Favorite trades by category (out-of-sample)", "",
